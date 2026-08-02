@@ -4,6 +4,8 @@ import type { NewIssueInput, IssueStatus } from "@/types/issue";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createIssue, updateIssueStatus } from "@/lib/issues";
+import { createClient } from "@/lib/supabase/server";
+import { requireUser, requireAdmin } from "@/lib/auth";
  
 function parseIssueInput(formData: FormData): NewIssueInput {
   return {
@@ -37,6 +39,8 @@ function validateIssueInput(input: NewIssueInput): string[] {
 }
 
 export async function createIssueAction(formData: FormData) {
+  const user = await requireUser();
+
   const input = parseIssueInput(formData);
   const errors = validateIssueInput(input);
  
@@ -44,7 +48,7 @@ export async function createIssueAction(formData: FormData) {
     throw new Error(errors.join(", "));
   }
  
-  await createIssue(input);
+  await createIssue(input, user.id);
  
   revalidatePath("/issues");
   redirect("/issues");
@@ -55,6 +59,8 @@ const allowedStatuses: IssueStatus[] = ["OPEN", "IN_PROGRESS", "DONE"];
 export async function updateIssueStatusAction(
   formData: FormData,
 ): Promise<void> {
+  await requireAdmin();
+
   const id = String(formData.get("id") ?? "").trim();
   const status = String(formData.get("status") ?? "").trim();
  
@@ -63,5 +69,37 @@ export async function updateIssueStatusAction(
   }
  
   await updateIssueStatus(id, status as IssueStatus);
-  revalidatePath("/issues");
+  revalidatePath("/admin/issues");
+}
+
+export async function signInAction(formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim();
+  const password = String(formData.get("password") ?? "");
+
+  if (!email || !password) {
+    redirect("/login?error=invalid-credentials");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword({ email, password });
+
+  if (error) {
+    console.error("Login failed:", error.message);
+    redirect("/login?error=invalid-credentials");
+  }
+
+  revalidatePath("/", "layout");
+  redirect("/issues");
+}
+
+export async function signOutAction() {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signOut();
+ 
+  if (error) {
+    redirect("/issues?error=logout-failed");
+  }
+ 
+  revalidatePath("/", "layout");
+  redirect("/login");
 }

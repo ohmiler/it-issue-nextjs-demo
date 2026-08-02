@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation"
 import { getIssueById } from "@/lib/issues";
+import { requireUser } from "@/lib/auth";
 
 type IssueDetailPageProps = {
     params: Promise<{
@@ -10,6 +11,7 @@ type IssueDetailPageProps = {
 export default async function IssueDetailPage({
     params,
 }: IssueDetailPageProps) {
+    await requireUser();    
     const { id } = await params;
     const issue = await getIssueById(id);
 

@@ -1,16 +1,28 @@
-import { createClient } from "@supabase/supabase-js";
-
-export function createSupabaseServerClient() {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-    if (!supabaseUrl || !supabaseKey) {
-        throw new Error("Supabase environment vairables are missing");
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+ 
+export async function createClient() {
+  const cookieStore = await cookies();
+ 
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet, _headers) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options)
+            );
+          } catch {
+            // Server Component เขียน Cookie ไม่ได้ระหว่าง Render
+            // Proxy จะเป็นผู้บันทึก Cookie ที่ Refresh แล้วแทน
+          }
+        },
+      },
     }
-
-    return createClient(supabaseUrl, supabaseKey, {
-        auth: {
-            persistSession: false
-        }
-    })
+  );
 }
